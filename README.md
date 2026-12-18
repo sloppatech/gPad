@@ -1,5 +1,7 @@
-> **This is GentooPad, a fork of Project Cascadia:** Gentoo with a touch
-> Wayland shell on the iPad mini 1. Its own work is in
+> **This is gPad (GentooPad):** Gentoo with a touch Wayland shell on the
+> iPad mini 1, built on
+> [Project Cascadia](https://github.com/rzxvx/Project-Cascadia) and carrying
+> its full history (GPL-2.0, see `LICENSE`). Its own work is in
 > [gentoopad/](gentoopad/README.md); the fixes it made to Cascadia's tree,
 > and what upstream could take from them, are in
 > [gentoopad/UPSTREAM.md](gentoopad/UPSTREAM.md). Everything below is
