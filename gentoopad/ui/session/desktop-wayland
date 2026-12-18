@@ -1,0 +1,75 @@
+#!/bin/sh
+# desktop-wayland on|off|restart -- labwc with the gentoopad-ui frame, on
+# the SGX (WLR_RENDERER=pixman to draw without the GPU).  The X desktop
+# (desktop off) must not run at the same time.
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+LOG=/var/log/userland/labwc.log
+SESSION=/run/desktop-wayland.session    # the running session's wrapper's pid
+
+# The text console (fbcon) draws into the same framebuffer as labwc: with it
+# bound, the login shell came back over the frame whenever the screen woke,
+# and every kernel or sshd message was printed across it.  The session takes
+# the screen from the console, and gives it back when it ends.
+console() {    # console off|on
+    b=0; [ "$1" = on ] && b=1
+    for v in /sys/class/vtconsole/vtcon*; do
+        grep -q "frame buffer" "$v/name" 2>/dev/null && echo $b > "$v/bind" 2>/dev/null
+    done
+    if [ "$1" = on ] && [ -s /run/fbkeyboard.args ] && command -v fbkeyboard >/dev/null &&
+       ! pidof fbkeyboard >/dev/null; then
+        setsid fbkeyboard $(cat /run/fbkeyboard.args) >/tmp/fbkeyboard.log 2>&1 </dev/null &
+    fi
+    return 0
+}
+
+stop() {
+    rm -f "$SESSION"    # ending on purpose: the wrapper leaves the console alone
+    pkill -x labwc 2>/dev/null
+    n=0; while pidof labwc >/dev/null && [ $n -lt 30 ]; do sleep 0.2; n=$((n + 1)); done
+    pkill -x seatd 2>/dev/null
+    return 0
+}
+
+start() {
+    if pidof Xorg X >/dev/null 2>&1; then
+        echo "the X desktop is running: desktop off first" >&2; exit 1
+    fi
+    pidof labwc >/dev/null && { echo "labwc is already running"; return 0; }
+    [ -e /dev/fd ] || ln -s /proc/self/fd /dev/fd
+    export XDG_RUNTIME_DIR=/run/user/0
+    mkdir -p -m 700 "$XDG_RUNTIME_DIR"
+    # the system bus and the seat (as the X desktop does)
+    if [ ! -S /run/dbus/system_bus_socket ]; then
+        mkdir -p /run/dbus && dbus-uuidgen --ensure && dbus-daemon --system
+    fi
+    grep -q " /sys/fs/cgroup " /proc/mounts || mount -t cgroup2 -o nsdelegate cgroup2 /sys/fs/cgroup 2>/dev/null
+    pidof elogind >/dev/null || /lib/elogind/elogind --daemon 2>/dev/null
+    # seatd hands labwc the GPU and the input devices
+    if ! pidof seatd >/dev/null; then
+        rm -f /run/seatd.sock
+        if getent group seat >/dev/null; then seatd -g seat >/tmp/seatd.log 2>&1 &
+        else seatd >/tmp/seatd.log 2>&1 & fi
+        n=0; while [ ! -S /run/seatd.sock ] && [ $n -lt 50 ]; do sleep 0.1; n=$((n + 1)); done
+    fi
+    export LIBSEAT_BACKEND=seatd
+    export WLR_RENDERER="${WLR_RENDERER:-gles2}"
+    # the console's on-screen keyboard draws straight onto the framebuffer
+    pkill -x fbkeyboard 2>/dev/null
+    console off
+    mkdir -p "${LOG%/*}"
+    # if labwc ends on its own (a crash), the console comes back -- only if
+    # this wrapper's session is still the current one (not after a restart)
+    setsid sh -c "echo \$\$ > $SESSION
+                  dbus-run-session labwc -C /etc/xdg/gentoopad-labwc >$LOG 2>&1 </dev/null
+                  [ \"\$(cat $SESSION 2>/dev/null)\" = \"\$\$\" ] && { rm -f $SESSION; $0 console-on; }" \
+        </dev/null >/dev/null 2>&1 &
+    echo "labwc is starting (renderer $WLR_RENDERER; log $LOG)"
+}
+
+case "${1:-on}" in
+on|start) start ;;
+off|stop) stop; console on ;;
+restart) stop; start ;;
+console-on) console on ;;
+*) echo "usage: desktop-wayland on|off|restart" >&2; exit 2 ;;
+esac

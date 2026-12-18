@@ -1,0 +1,16 @@
+app-editors/micro-bin
+app-misc/fastfetch
+app-shells/zsh
+app-text/mupdf
+gui-apps/grim
+gui-apps/swaybg
+gui-apps/wlopm
+gui-apps/wlr-randr
+gui-apps/wvkbd
+gui-terms/foot
+gui-wm/labwc
+media-libs/mesa
+net-wireless/wpa_supplicant
+sys-auth/seatd
+sys-process/htop
+x11-base/xwayland

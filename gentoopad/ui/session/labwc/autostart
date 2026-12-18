@@ -1,0 +1,3 @@
+# GentooPad: the frame and its keyboard (one program; it folds the rail
+# and the keyboard and reserves their space itself)
+gentoopad-ui >/tmp/gentoopad-ui.log 2>&1 &

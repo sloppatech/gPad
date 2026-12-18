@@ -1,0 +1,23 @@
+#!/bin/sh
+# /usr/local/sbin/wpa_supplicant -- turn off the BCM4334 firmware's own
+# supplicant before every join, then run the real wpa_supplicant.
+#
+# Apple's firmware (6.25.65.182) boots with the iovar sup_wpa=1: its in-firmware
+# supplicant takes the WPA2 4-way handshake frames and almost never completes,
+# so every join died after wpa_supplicant's 10 s auth timeout.  sup_wpa=0 hands
+# EAPOL to the host.  Firmware reloads (boot, `wifi reset`) put it back to 1,
+# hence here, before each start.  Set through brcmfmac's vendor dcmd
+# (brcmf_vndr_dcmd_hdr: cmd 263 SET_VAR, len 12, offset 20, set 1; "sup_wpa\0", le32 0).
+# Pair: the patched wpa_supplicant (gentoo/patches/net-wireless/wpa_supplicant/)
+# which no longer hands the PSK to the firmware.  2026-12-18.
+REAL=/usr/sbin/wpa_supplicant
+IF=wlan0
+prev=""
+for a; do [ "$prev" = "-i" ] && IF=$a; case "$a" in -i?*) IF=${a#-i};; esac; prev=$a; done
+if [ -d /sys/class/net/$IF ] && command -v iw >/dev/null 2>&1; then
+    f=/run/sup_wpa0.bin
+    printf '\007\001\000\000\014\000\000\000\024\000\000\000\001\000\000\000\000\000\000\000sup_wpa\000\000\000\000\000' > $f
+    iw dev "$IF" vendor send 0x001018 0x1 $f >/dev/null 2>&1 \
+        && logger -t wpa-wrapper "sup_wpa=0 on $IF" 2>/dev/null
+fi
+exec "$REAL" "$@"

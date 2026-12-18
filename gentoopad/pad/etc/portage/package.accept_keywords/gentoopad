@@ -1,0 +1,24 @@
+media-libs/mesa::gentoopad ~arm
+gui-libs/wlroots ~arm
+=gui-wm/labwc-0.20.3 **
+sys-auth/seatd ~arm
+x11-base/xwayland ~arm
+gui-apps/swaybg ~arm
+dev-libs/wayland ~arm
+dev-libs/wayland-protocols ~arm
+dev-util/wayland-scanner ~arm
+# foot and its libraries carry no arm keyword in ::gentoo
+=gui-terms/foot-1.28.0-r1 **
+=gui-terms/foot-terminfo-1.28.0 **
+=media-libs/fcft-3.3.3 **
+=dev-libs/tllist-1.1.0 **
+# the PDF viewer, until the KOReader-based reader (runs through XWayland)
+app-text/mupdf ~arm
+dev-lang/mujs ~arm
+media-libs/lcms ~arm
+# the frame keyboard's PRTSC, ROTATE and SCREEN OFF
+=gui-apps/grim-1.5.0 **
+gui-apps/wlr-randr::gentoopad ~arm
+gui-apps/wlopm::gentoopad ~arm
+# the terminal editor
+app-editors/micro-bin::gentoopad ~arm

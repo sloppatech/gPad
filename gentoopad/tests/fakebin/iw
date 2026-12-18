@@ -1,0 +1,2 @@
+#!/bin/sh
+printf 'Connected to 00:00:5e:00:53:01 (on wlan0)\n\tSSID: HomeNet\n\tfreq: 2457.0\n\tsignal: -51 dBm\n'

@@ -1,0 +1,55 @@
+#!/bin/sh
+# dev/nested -- the GentooPad session in a window on this desktop: labwc
+# nested in X11 (or Wayland), running gentoopad-ui from this tree.  The
+# mouse is the finger; the host keyboard types too.
+#
+#   dev/nested [WxH] [gentoopad-ui options, e.g. --phosphor]
+#
+# 768x1000 by default: the pad's width (so the scale, the font and the
+# columns are the pad's), a little short of its 1024 so the window fits a
+# 1080-line screen.  1024x768 for landscape.  foot when installed, with the
+# pad's foot.ini; else kitty.
+set -eu
+UI=$(cd "$(dirname "$0")/.." && pwd)
+SIZE=768x1000
+case "${1:-}" in *x*) SIZE=$1; shift ;; esac
+
+make -C "$UI" -s gentoopad-ui gentoopad-files
+
+CFG=$(mktemp -d "${TMPDIR:-/tmp}/gentoopad-nested.XXXXXX")
+trap 'rm -rf "$CFG"' EXIT INT TERM
+cp "$UI/session/labwc/rc.xml" "$UI/session/labwc/menu.xml" "$CFG/"
+cat > "$CFG/environment" <<ENV
+XKB_DEFAULT_LAYOUT=us
+XDG_CURRENT_DESKTOP=labwc:wlroots
+ENV
+# the frame from the tree (it finds its font and emblem from its directory)
+printf 'cd %s && ./gentoopad-ui %s >%s/ui.log 2>&1 &\n' "$UI" "$*" "$CFG" > "$CFG/autostart"
+
+if command -v foot >/dev/null 2>&1; then
+	T="foot -c $UI/session/foot/foot.ini"
+	export UI_CMD_TERMINAL="$T"
+	export UI_CMD_FILES="$UI/gentoopad-files"
+	export UI_CMD_SYSTEM="$T -T system -e top"
+	export UI_CMD_WIFI="$T -T wi-fi -e nmcli device wifi list"
+	export UI_CMD_POWER="$T -T power -e sh -c 'echo power is the pad'\\''s; read x'"
+else
+	T="kitty -o confirm_os_window_close=0 -o hide_window_decorations=yes -o font_family='Liberation Mono' -o font_size=11.25"
+	export UI_CMD_TERMINAL="$T"
+	export UI_CMD_FILES="$UI/gentoopad-files"
+	export UI_CMD_SYSTEM="$T -T system top"
+	export UI_CMD_WIFI="$T -T wi-fi nmcli device wifi list"
+	export UI_CMD_POWER="$T -T power sh -c 'echo power is the pad'\\''s; read x'"
+	echo "dev/nested: no foot here (sudo dnf install foot); kitty stands in" >&2
+fi
+
+# the output's window: to the pad's size once it is up
+(
+	W=${SIZE%x*} H=${SIZE#*x}
+	for _ in 1 2 3 4 5 6 7 8 9 10; do
+		sleep 0.5
+		wmctrl -r 'wlroots - X11-1' -e "0,-1,-1,$W,$H" 2>/dev/null && break
+	done
+) &
+
+labwc -C "$CFG"

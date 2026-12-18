@@ -1,0 +1,25 @@
+# GentooPad: title bars in the frame's colours, sized for a finger: about
+# 10 mm (Parhi et al. 2006: 9.2-9.6 mm), at 163 ppi 64 px.  labwc's keys
+# (Openbox's padding.height does nothing here).
+window.button.width: 64
+window.button.height: 60
+window.button.spacing: 8
+window.titlebar.padding.height: 2
+window.titlebar.padding.width: 4
+border.width: 0
+window.active.title.bg.color: #ff7a1a
+window.inactive.title.bg.color: #55606a
+window.active.label.text.color: #000000
+window.inactive.label.text.color: #000000
+window.active.button.unpressed.image.color: #000000
+window.inactive.button.unpressed.image.color: #000000
+window.active.border.color: #000000
+window.inactive.border.color: #000000
+menu.bg.color: #000000
+menu.items.bg.color: #000000
+menu.items.text.color: #ffb347
+menu.items.active.bg.color: #ff7a1a
+menu.items.active.text.color: #000000
+menu.items.padding.y: 20
+menu.items.padding.x: 16
+menu.border.width: 0

@@ -1,0 +1,21 @@
+#!/bin/sh
+# ui-wifi -- the WI-FI button's menu (in a terminal), over Cascadia's
+# `wifi` helper.
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+while :; do
+    printf '\n'
+    wifi 2>&1 | sed 's/^/  /'
+    printf '\n  1 scan   2 connect   3 up   4 down   5 reset the chip   0 close\n  > '
+    read -r c || exit 0
+    case "$c" in
+    1)  wifi scan ;;
+    2)  printf '  network name: '; read -r ssid
+        [ -n "$ssid" ] || continue
+        printf '  password (empty: open or remembered): '; stty -echo; read -r pass; stty echo; echo
+        if [ -n "$pass" ]; then wifi connect "$ssid" "$pass"; else wifi connect "$ssid"; fi ;;
+    3)  wifi up ;;
+    4)  wifi down ;;
+    5)  wifi reset ;;
+    0|q|'') exit 0 ;;
+    esac
+done

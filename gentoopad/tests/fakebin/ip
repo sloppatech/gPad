@@ -1,0 +1,2 @@
+#!/bin/sh
+echo '4: wlan0    inet 192.0.2.104/24 brd 192.0.2.255 scope global wlan0'

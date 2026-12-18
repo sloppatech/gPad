@@ -1,0 +1,8 @@
+XCURSOR_SIZE=24
+XKB_DEFAULT_LAYOUT=us
+XDG_CURRENT_DESKTOP=labwc:wlroots
+# the session is started from a console or SSH login: say what it runs
+LANG=C.UTF-8
+SHELL=/bin/zsh
+EDITOR=micro
+VISUAL=micro

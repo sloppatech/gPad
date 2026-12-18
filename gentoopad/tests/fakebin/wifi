@@ -1,0 +1,16 @@
+#!/bin/sh
+# a stand-in for the iPad's wifi helper; logs what it was asked
+echo "$*" >> "${TEST_OUT:-/tmp}/fakewifi.log"
+case "$1" in
+scan) sleep 1; cat <<'X'
+  -43 dBm  2457 MHz  WPA2  HomeNet
+  -61 dBm  2427 MHz  WPA2  Neighbour-2
+  -77 dBm  2472 MHz  WPA2  Neighbour-1
+  -82 dBm  5180 MHz  WPA2  Neighbour-1
+  -84 dBm  2462 MHz  open  Guest-Open
+  -101 dBm  2412 MHz  WPA2  Neighbour-3
+X
+;;
+connect) sleep 2; [ -n "$3" ] && [ "$3" != "wrongpas" ] && exit 0; echo 'Joining "'$2'"...'; echo "not connected after 20 s (wpa_state 4WAY_HANDSHAKE)."; echo "With a password that usually means a wrong one."; echo "Still trying in the background; 'wifi down' stops it."; exit 1 ;;
+*) exit 0 ;;
+esac

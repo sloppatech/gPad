@@ -1,0 +1,21 @@
+--- a/src/drivers/driver_nl80211_capa.c
++++ b/src/drivers/driver_nl80211_capa.c
+@@ -613,8 +613,16 @@
+ 			      NL80211_EXT_FEATURE_FILS_SK_OFFLOAD))
+ 		capa->flags |= WPA_DRIVER_FLAGS_FILS_SK_OFFLOAD;
+ 
+-	if (ext_feature_isset(ext_features, len,
+-			      NL80211_EXT_FEATURE_4WAY_HANDSHAKE_STA_PSK))
++	/*
++	 * iPad mini 1 (Cascadia/Gentoo): brcmfmac advertises PSK 4-way
++	 * handshake offload whenever the firmware has a "sup_wpa" iovar, and
++	 * Apple's BCM4334 firmware (6.25.65.182) does -- but its in-firmware
++	 * supplicant almost never completes the handshake or reports the port
++	 * authorized, so every association was torn down by the 10 s auth
++	 * timeout.  Run the 4-way handshake here instead.
++	 */
++	if (0 && ext_feature_isset(ext_features, len,
++				   NL80211_EXT_FEATURE_4WAY_HANDSHAKE_STA_PSK))
+ 		capa->flags |= WPA_DRIVER_FLAGS_4WAY_HANDSHAKE_PSK;
+ 	if (ext_feature_isset(ext_features, len,
+ 			      NL80211_EXT_FEATURE_4WAY_HANDSHAKE_STA_1X))

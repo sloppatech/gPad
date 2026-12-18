@@ -1,0 +1,3 @@
+Cascadia's PowerVR SGX gallium driver for Mesa 26.1.8: files/ (new files,
+copied over the source) and mesa.patch (changes to Mesa's own), as in
+cascadia/devices/a5/mesa.  Refresh with ../../../../sync-sgx.sh.

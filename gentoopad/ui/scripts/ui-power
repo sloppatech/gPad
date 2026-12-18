@@ -1,0 +1,22 @@
+#!/bin/sh
+# ui-power -- the POWER button's menu (in a terminal).  PID 1 is Cascadia's
+# stage 2: USR2 powers off.  The iPad mini cannot restart yet (the PMU's
+# restart register is not understood), so there is no "reboot": power off,
+# then hold the power button to start iOS.
+while :; do
+    printf '\n  POWER\n\n'
+    printf '  1  power off      (hold the power button: iOS starts)\n'
+    printf '  2  restart the frame\n'
+    printf '  3  leave the desktop (back to the text console)\n'
+    printf '  0  cancel\n\n  > '
+    read -r c || exit 0
+    case "$c" in
+    1)  printf '  power off now? type yes: '; read -r y
+        [ "$y" = yes ] && { sync; kill -USR2 1; exit 0; } ;;
+    2)  pkill -x gentoopad-ui; setsid gentoopad-ui >/tmp/gentoopad-ui.log 2>&1 </dev/null &
+        exit 0 ;;
+    3)  printf '  close every window and leave? type yes: '; read -r y
+        [ "$y" = yes ] && { pkill -x labwc; exit 0; } ;;
+    0|q|'') exit 0 ;;
+    esac
+done

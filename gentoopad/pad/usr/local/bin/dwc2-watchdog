@@ -1,0 +1,41 @@
+#!/bin/sh
+# Heal the dwc2 gadget wedge (docs/research/p105-dwc2-stall.md): under a
+# host->device burst, ep_stop_xfr gives up after 100 us and leaves the OUT
+# endpoints half-disabled in global NAK; a replug does not core-reset, so
+# only unbind + bind of dwc2 recovers.  Must run on the iPad: the gadget
+# network is dead when this fires.  Two triggers, both must persist:
+#   - DCTL bit 3 (GOUTNAKSTS) latched across two checks
+#   - usb0 up with a frozen RX counter for 5 minutes
+REG=/sys/kernel/debug/usb/36100000.usb/regdump
+DRV=/sys/bus/platform/drivers/dwc2
+IFACE=${IFACE:-usb0}
+LOG=/var/log/dwc2-watchdog.log
+rx=""; frozen=0; nak=0
+while :; do
+    sleep 30
+    dctl=$(grep "^DCTL" "$REG" 2>/dev/null | awk "{print \$3}")
+    if [ -n "$dctl" ] && [ $((dctl & 8)) -ne 0 ]; then
+        nak=$((nak + 1))
+    else
+        nak=0
+    fi
+    if ip link show "$IFACE" 2>/dev/null | grep -q "state UP"; then
+        cur=$(ip -s link show "$IFACE" | awk "/RX:/{getline; print \$2}")
+        if [ -n "$cur" ] && [ "$cur" = "$rx" ]; then
+            frozen=$((frozen + 1))
+        else
+            frozen=0
+        fi
+        rx=$cur
+    else
+        frozen=0; rx=""
+    fi
+    if [ "$nak" -ge 2 ] || [ "$frozen" -ge 10 ]; then
+        echo "$(date) dwc2 wedge (nak=$nak frozen=$frozen): rebinding" >>"$LOG"
+        echo 36100000.usb >"$DRV/unbind" 2>/dev/null
+        sleep 2
+        echo 36100000.usb >"$DRV/bind" 2>/dev/null \
+            || echo "$(date) rebind failed" >>"$LOG"
+        nak=0; frozen=0; rx=""
+    fi
+done

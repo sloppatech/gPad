@@ -1,0 +1,7 @@
+bench
+/build/
+gentoopad-panel
+gentoopad-ui
+*.o
+preview
+gentoopad-files

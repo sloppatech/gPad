@@ -1,0 +1,3 @@
+media-libs/mesa -llvm -vulkan -vaapi -zstd -proprietary-codecs X wayland VIDEO_CARDS: -* sgx
+sys-auth/seatd server
+x11-libs/libxkbcommon wayland

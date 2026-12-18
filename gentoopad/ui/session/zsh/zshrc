@@ -1,0 +1,24 @@
+# GentooPad zshrc -- installed as ~/.zshrc when there is none.
+# The frame's palette: the accent (208) for who and where, quiet grey for
+# the path, red only for a failed command.
+
+HISTFILE=~/.zsh_history
+HISTSIZE=5000
+SAVEHIST=5000
+setopt hist_ignore_dups share_history auto_cd interactive_comments
+
+autoload -Uz compinit && compinit -d ~/.zcompdump
+zstyle ':completion:*' menu select
+zstyle ':completion:*' matcher-list 'm:{a-z}={A-Z}'
+
+bindkey -e
+# the keyboard's FN keys: Home, End, Del, PgUp/PgDn through history
+bindkey '\e[H' beginning-of-line '\e[F' end-of-line '\e[3~' delete-char
+bindkey '\e[5~' history-beginning-search-backward '\e[6~' history-beginning-search-forward
+
+# user@host path, then the prompt mark; the mark turns red after a failure
+PROMPT='%F{208}%n@%m%f %F{244}%~%f
+%(?.%F{208}.%F{196})%#%f '
+
+alias ls='ls --color=auto' ll='ls -l --color=auto' la='ls -la --color=auto'
+alias grep='grep --color=auto'
