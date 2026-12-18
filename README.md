@@ -4,9 +4,8 @@
 > its full history (GPL-2.0, see `LICENSE`). Its own work is in
 > [gentoopad/](gentoopad/README.md); the fixes it made to Cascadia's tree,
 > and what upstream could take from them, are in
-> [gentoopad/UPSTREAM.md](gentoopad/UPSTREAM.md). Everything below is
-> upstream's README.
-
+> [gentoopad/UPSTREAM.md](gentoopad/UPSTREAM.md).
+> 
 # gPad: Gentoo on an iPad
 
 Using the [Project Cascadia](https://github.com/rzxvx/Project-Cascadia) work, Gentoo on an iPad Mini (A1432).
