@@ -120,11 +120,28 @@ network_block() {
     printf '}\n'
 }
 
+# The iPad mini's BCM4334 firmware (6.25.65.182) boots with its own WPA
+# supplicant on (iovar sup_wpa=1).  It takes the 4-way handshake's EAPOL
+# frames and almost never finishes, so wpa_supplicant saw no EAPOL and
+# deauthenticated every join after its 10 s timeout (2026-12-18: 0 RX EAPOL
+# in 7 joins; with sup_wpa=0, the handshake at once and 0% ping loss).
+# Every firmware load sets it again, so clear it before each start, through
+# brcmfmac's vendor dcmd: brcmf_vndr_dcmd_hdr {cmd 263 SET_VAR, len 12,
+# offset 20, set 1, magic 0}, then "sup_wpa\0" and a le32 0.  wpa_supplicant
+# >= 2.7 also hands the PSK to the firmware when brcmfmac advertises the
+# offload, which turns sup_wpa back on: that needs the wpa_supplicant patch
+# in GENTOOPAD's gentoo/patches/ (or brcmfmac's FWSUP feature disabled).
+no_fw_supplicant() {
+    [ "$BOARD" = k93 ] && return 0
+    printf '\007\001\000\000\014\000\000\000\024\000\000\000\001\000\000\000\000\000\000\000sup_wpa\000\000\000\000\000' > $RUN/sup_wpa0
+    iw dev $IF vendor send 0x001018 0x1 $RUN/sup_wpa0 >/dev/null 2>&1
+}
 # start FILE... -- wpa_supplicant on these networks, then DHCP
 start() {
     mkdir -p $RUN
     { echo "ctrl_interface=$RUN/ctrl"; cat "$@"; } > $CONF
     stop
+    no_fw_supplicant
     wpa_supplicant -B -i $IF -c $CONF -P $RUN/wpa.pid >/dev/null 2>&1 \
         || die "wpa_supplicant did not start"
     # brcmfmac starts with power save on, and then, after a minute or so

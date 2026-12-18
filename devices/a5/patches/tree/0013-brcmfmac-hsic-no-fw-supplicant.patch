@@ -1,0 +1,82 @@
+brcmfmac: no firmware supplicant on Apple's HSIC BCM4334.
+
+The iPad mini's firmware (6.25.65.182) has a "sup_wpa" iovar, so brcmfmac
+detects FWSUP and advertises NL80211_EXT_FEATURE_4WAY_HANDSHAKE_STA_PSK.
+wpa_supplicant then hands the PSK to the driver and waits for "port
+authorized".  But this firmware's supplicant almost never completes the
+4-way handshake -- and it is on from boot (sup_wpa reads 1 before any
+connect), so it also takes the EAPOL frames from wpa_supplicant's own.
+Every WPA2 join was deauthenticated by wpa_supplicant's 10 s authentication
+timeout: 0 "RX EAPOL" in 7 joins, the link 70-90 % lossy and "dying"
+(2026-12-18, docs/research/p105-wifi-wpa2.md).  With sup_wpa 0 and no PSK
+offload, the host does the handshake at once: 0 % loss.
+
+For the HSIC chips (brcmf_usb_is_hsic()): FWSUP is masked, so the offload
+is never advertised; sup_wpa is set to 0 at attach, which runs after every
+firmware load; and every connect without a firmware supplicant sets it to 0
+again.  The userspace workaround (wifi's no_fw_supplicant, the patched
+wpa_supplicant) stays harmless.
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/bus.h
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/bus.h
+@@ -177,6 +177,8 @@
+ 	u32 chip;
+ 	u32 chiprev;
+ 	enum brcmf_fwvendor fwvid;
++	/* Cascadia: never use the firmware's own WPA supplicant (feature.c) */
++	bool no_fwsup;
+ 	bool always_use_fws_queue;
+ 	bool wowl_supported;
+ 
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/usb.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/usb.c
+@@ -1444,6 +1444,13 @@
+ 	bus->proto_type = BRCMF_PROTO_BCDC;
+ 	bus->fwvid = fwvid;
+ 	bus->always_use_fws_queue = true;
++	/*
++	 * Cascadia: Apple's HSIC firmware has a supplicant that does not work
++	 * (feature.c).  Set here, before either attach: the chip comes back
++	 * from its firmware download as a new USB device, already running,
++	 * and that probe attaches at once (!brcmf_usb_dlneeded() below).
++	 */
++	bus->no_fwsup = brcmf_usb_is_hsic(devinfo);
+ #ifdef CONFIG_PM
+ 	bus->wowl_supported = true;
+ #endif
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/feature.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/feature.c
+@@ -352,6 +352,21 @@
+ 		ifp->drvr->feat_flags &= ~drvr->settings->feature_disable;
+ 	}
+ 
++	/*
++	 * Cascadia: Apple's HSIC firmware (the iPad mini's BCM4334,
++	 * 6.25.65.182) has a "sup_wpa" iovar, so FWSUP is detected and the PSK
++	 * 4-way handshake offload advertised -- but its supplicant almost
++	 * never completes the handshake, and it is on from boot (sup_wpa reads
++	 * 1), taking the EAPOL frames from the host's: every WPA2 join died
++	 * after wpa_supplicant's 10 s authentication timeout (2026-12-18).
++	 * Neither advertise it nor leave it on; the host does the handshake.
++	 */
++	if (drvr->bus_if->no_fwsup) {
++		ifp->drvr->feat_flags &= ~BIT(BRCMF_FEAT_FWSUP);
++		if (brcmf_fil_iovar_int_set(ifp, "sup_wpa", 0))
++			brcmf_dbg(INFO, "sup_wpa 0 not taken\n");
++	}
++
+ 	/* set chip related quirks */
+ 	switch (drvr->bus_if->chip) {
+ 	case BRCM_CC_43236_CHIP_ID:
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.c
+@@ -2485,6 +2485,10 @@
+ 			bphy_err(drvr, "failed to enable fw supplicant\n");
+ 			goto done;
+ 		}
++	} else if (drvr->bus_if->no_fwsup) {
++		/* Cascadia: keep the firmware's supplicant off (feature.c),
++		 * whatever a firmware reload or an earlier user set */
++		(void)brcmf_fil_iovar_int_set(ifp, "sup_wpa", 0);
+ 	}
+ 
+ 	if (profile->use_fwsup == BRCMF_PROFILE_FWSUP_PSK)
