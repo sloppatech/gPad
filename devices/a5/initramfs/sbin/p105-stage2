@@ -246,8 +246,26 @@ fi
 # pointer (teutekeune, 2026-09-25).  So when eudev is on the root (apk add
 # eudev) it is started here, before touch, so the touchscreen is announced to
 # it as it appears, and everything the kernel already has is replayed.
-if command -v udevd >/dev/null 2>&1 && command -v udevadm >/dev/null 2>&1; then
-    udevd --daemon 2>/dev/null
+# devtmpfs has no /dev/fd and std* links, which udev or OpenRC would make; a
+# root that runs neither lacks them, and bash's process substitution with it:
+# emerge refused to start ("Failed to validate a sane '/dev'", 2026-12-18).
+[ -e /dev/fd ] || ln -s /proc/self/fd /dev/fd
+[ -e /dev/stdin ] || ln -s /proc/self/fd/0 /dev/stdin
+[ -e /dev/stdout ] || ln -s /proc/self/fd/1 /dev/stdout
+[ -e /dev/stderr ] || ln -s /proc/self/fd/2 /dev/stderr
+# cgroup2, which OpenRC mounts on a root that runs it: elogind will not start
+# without it ("Cannot determine cgroup we are running in", 2026-12-18).
+if grep -q cgroup2 /proc/filesystems 2>/dev/null && ! grep -q " /sys/fs/cgroup " /proc/mounts; then
+    mount -t cgroup2 -o nsdelegate cgroup2 /sys/fs/cgroup 2>/dev/null
+fi
+
+# Alpine's eudev is udevd on the PATH; Gentoo's (systemd-utils, standalone)
+# is /lib/systemd/systemd-udevd only -- without this, nothing started it on
+# the Gentoo root and X found no touchscreen (2026-12-18).
+UDEVD=$(command -v udevd 2>/dev/null)
+[ -n "$UDEVD" ] || { [ -x /lib/systemd/systemd-udevd ] && UDEVD=/lib/systemd/systemd-udevd; }
+if [ -n "$UDEVD" ] && command -v udevadm >/dev/null 2>&1; then
+    "$UDEVD" --daemon 2>/dev/null
     udevadm trigger --action=add 2>/dev/null
     udevadm settle -t 10 2>/dev/null
     msg "P105: udevd started"
