@@ -91,9 +91,11 @@ on)
         [ -f "$DESKTOP_TAR" ] || echo "    (no desktop yet: ./cascadia a5 desktop-root builds a root with the desktop (labwc), the GPU, SuperTux)"
         sudo mkdir -p "$DST"
         # Device nodes and the kernel's filesystems are left out: stage 1 moves
-        # devtmpfs, proc and sys onto the new root itself.
+        # devtmpfs, proc and sys onto the new root itself.  The leading slash
+        # anchors each pattern to the root: unanchored, 'sys/*' also matched
+        # /usr/include/sys (glibc's headers) and broke every later compile.
         sudo rsync -a --delete \
-            --exclude 'dev/*' --exclude 'proc/*' --exclude 'sys/*' --exclude 'newroot' \
+            --exclude '/dev/*' --exclude '/proc/*' --exclude '/sys/*' --exclude '/newroot' \
             "$SRC/" "$DST/"
         # The tree was built as this user.  The device writes as uid 0 through
         # no_root_squash, so the files it finds should be root's already.
