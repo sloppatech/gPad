@@ -59,7 +59,7 @@ networks and battery values.)
 | `gentoo/` | Host-side scripts: assembling the root, the qemu chroot, rootless podman builds, the wpa_supplicant patch |
 | `pad/` | Files that live only on the iPad: the Portage config, the world set, the wpa_supplicant wrapper, the keepalives |
 | `tests/` | The headless test harness: labwc on pixman, scripted taps, screenshots, fake sysfs and a fake Wi-Fi helper |
-| `docs/` | Screenshots. The UI's design notes are in `ui/docs/`. |
+| `docs/` | Screenshots, and `history/`: the project's earlier logs, cleaned. The UI's design notes are in `ui/docs/`. |
 
 ## Status (2026-12-18)
 
@@ -88,8 +88,12 @@ what Cascadia could take from it.
 
 ## Licence
 
-Cascadia's tree is GPL-2.0 (see `../LICENSE`); this fork's changes to it
-fall under the same licence. The font `ui/fonts/Antonio-VF.ttf` is under
-the SIL Open Font License (`ui/fonts/OFL-Antonio.txt`). The protocol XML
-files in `ui/protocol/` keep their own licence headers. The licence for the
-rest of `gentoopad/` is still to be decided.
+GPL-2.0, the same licence as Cascadia's tree (see [../LICENSE](../LICENSE)).
+That covers this fork's changes to Cascadia and everything in `gentoopad/`.
+The exceptions keep their own licences:
+- the font `ui/fonts/Antonio-VF.ttf`, under the SIL Open Font License
+  (`ui/fonts/OFL-Antonio.txt`);
+- the protocol XML files in `ui/protocol/`, which carry their own licence
+  headers;
+- the Mesa sources the overlay's ebuild builds, which are under Mesa's
+  licences.

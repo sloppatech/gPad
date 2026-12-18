@@ -5,7 +5,7 @@ branch (`git show <hash>`) or a file. "On the device" means the iPad mini 1
 (iPad2,5) running a Gentoo root from NAND. Nothing here was tried on the
 iPad 2 (k93) or on any other device.
 
-The fork is based on upstream `c277add` (2026-12-06).
+The fork is based on upstream `09bc2eb` (2026-12-17).
 
 ## Fixes to Cascadia's own code
 
