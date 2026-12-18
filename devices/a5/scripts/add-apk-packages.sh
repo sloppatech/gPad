@@ -50,7 +50,13 @@ IMAGE="$IMAGE" bash "$ROOT/cascadia" image >/dev/null
 # array under set -u is an error.
 duser=()
 [ "$(uname -s)" = "Linux" ] && duser=(--user "$(id -u):$(id -g)")
-docker run --rm ${duser[@]+"${duser[@]}"} -v "$ROOT":/cascadia "$IMAGE" \
+# Fedora/SELinux: the bind mount is user_home_t, which container_t cannot
+# read without a relabel; the same switch as in_docker() in ./cascadia.
+dlabel=()
+if [ "$(uname -s)" = "Linux" ] && command -v getenforce >/dev/null 2>&1 && [ "$(getenforce 2>/dev/null)" != "Disabled" ]; then
+    dlabel=(--security-opt label=disable)
+fi
+docker run --rm ${dlabel[@]+"${dlabel[@]}"} ${duser[@]+"${duser[@]}"} -v "$ROOT":/cascadia "$IMAGE" \
     python3 /cascadia/scripts/apk-unpack.py \
         "${REPOS[@]}" --dest "/cascadia/$WORK" --rootfs /cascadia/build/initramfs-root \
         "$@"

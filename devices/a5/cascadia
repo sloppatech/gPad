@@ -147,7 +147,13 @@ in_docker() {
     # where expanding an EMPTY array under `set -u` is an unbound-variable
     # error.  bash 4.4 and later made it fine, so this only ever breaks on the
     # Mac -- and it broke on the Mac, after passing on Arch.
-    docker run --rm ${duser[@]+"${duser[@]}"} ${DOCKER_EXTRA[@]+"${DOCKER_EXTRA[@]}"} \
+    # Fedora/SELinux: the bind mount is user_home_t; container_t cannot read it
+    # without a relabel or disabled label confinement.
+    dlabel=()
+    if [ "$(uname -s)" = "Linux" ] && command -v getenforce >/dev/null 2>&1 && [ "$(getenforce 2>/dev/null)" != "Disabled" ]; then
+        dlabel=(--security-opt label=disable)
+    fi
+    docker run --rm ${dlabel[@]+"${dlabel[@]}"} ${duser[@]+"${duser[@]}"} ${DOCKER_EXTRA[@]+"${DOCKER_EXTRA[@]}"} \
         -v "$ROOT":/cascadia -w /cascadia "$IMAGE" bash -c "$1"
 }
 
@@ -1058,7 +1064,11 @@ cmd_mesa() {
     export MESA_JOBS="${MESA_JOBS:-$(docker info --format '{{.MemTotal}} {{.NCPU}}' 2>/dev/null |
         awk '{ j = int($1 / 1073741824); if (j > $2) j = $2; if (j < 1) j = 1; print j }')}"
     # --init: without it the build is PID 1, which ignores ^C
-    docker run --rm --init --platform linux/arm/v7 ${duser[@]+"${duser[@]}"} \
+    dlabel=()
+    if [ "$(uname -s)" = "Linux" ] && command -v getenforce >/dev/null 2>&1 && [ "$(getenforce 2>/dev/null)" != "Disabled" ]; then
+        dlabel=(--security-opt label=disable)
+    fi
+    docker run --rm --init --platform linux/arm/v7 ${dlabel[@]+"${dlabel[@]}"} ${duser[@]+"${duser[@]}"} \
         -e MESA_BUILD -e MESA_JOBS -v "$ROOT":/cascadia -w /cascadia cascadia-mesa sh mesa/build.sh
     if [ $# -gt 0 ]; then
         python3 "$ROOT/mesa/install.py" "$@"
@@ -1118,7 +1128,11 @@ cmd_release() {
     mv "$R/desktop-root.tar.packages" "$R/packages.txt"
     say "4/5 checking it, then xz"
     "${CHECK[@]}" --tar "$R/desktop-root.tar" || fail "the desktop root is not for release (above)"
-    docker run --rm -v "$R":/r "alpine:3.24" sh -c 'apk add -q xz >/dev/null && xz -T0 -6 /r/desktop-root.tar' \
+    dlabel=()
+    if [ "$(uname -s)" = "Linux" ] && command -v getenforce >/dev/null 2>&1 && [ "$(getenforce 2>/dev/null)" != "Disabled" ]; then
+        dlabel=(--security-opt label=disable)
+    fi
+    docker run --rm ${dlabel[@]+"${dlabel[@]}"} -v "$R":/r "alpine:3.24" sh -c 'apk add -q xz >/dev/null && xz -T0 -6 /r/desktop-root.tar' \
         || fail "could not compress the desktop root"
 
     say "5/5 notes and the manifest"
