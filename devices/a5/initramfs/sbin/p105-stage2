@@ -435,6 +435,14 @@ if [ -x /usr/local/bin/desktop-labwc ] && [ -x /usr/local/bin/desktop ] &&
     setsid /usr/local/bin/desktop --boot >/tmp/desktop-boot.log 2>&1 </dev/null &
     msg "P105: the desktop (labwc) starting -- 'desktop auto off' for the console only"
 fi
+# GentooPad's session (labwc with the gentoopad-ui frame; desktop-wayland,
+# from the gentoopad-ui package) the same way, on a root that has it.
+# /etc/gentoopad/desktop-boot-off keeps the boot at the console.  It takes the
+# framebuffer from the text console itself, and gives it back if labwc ends.
+if [ -x /usr/sbin/desktop-wayland ] && [ ! -e /etc/gentoopad/desktop-boot-off ]; then
+    setsid /usr/sbin/desktop-wayland on >/tmp/desktop-boot.log 2>&1 </dev/null &
+    msg "P105: the GentooPad session starting -- /etc/gentoopad/desktop-boot-off for the console only"
+fi
 
 # --------------------------------------------------------- glass fallback ---
 # Always reached, and independent of USB: if the gadget never comes up this is
