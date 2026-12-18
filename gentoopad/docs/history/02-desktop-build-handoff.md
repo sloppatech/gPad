@@ -10,10 +10,8 @@
 
 An iPad mini 1 Wi-Fi (iPad2,5 / A1432 / p105ap, Apple A5 S5L8942X, 2x Cortex-A9,
 512 MB RAM, PowerVR SGX543MP2, 16 GB NAND) repurposed as a Linux tablet. The
-endgame is an untethered Gentoo root on the NAND beside iOS — ultimately stripped
-down to an e-reader ("Scroll": KOReader + a pdf→epub figure-reference plugin) —
-but the immediate goal was a working X11 desktop (Xorg + openbox + xterm) on the
-glass.
+endgame is an untethered Gentoo root on the NAND beside iOS, but the immediate
+goal was a working X11 desktop (Xorg + openbox + xterm) on the glass.
 
 ## 2. Project startup and the chain of hands
 
@@ -147,8 +145,7 @@ normal. Verify with `pidof Xorg; pidof openbox`; if Xorg fails, read
   setup (media-ctl/v4l-utils not installed). Parked by user.
 - **labwc/Wayland phase 2:** Cascadia's apple-sgx KMS driver exists in the
   kernel tree; Mesa SGX543 cross-build for glibc.
-- **Phase E — NAND endgame:** untethered boot from the Cascadia app; e-reader
-  ("Scroll") strip-down afterwards.
+- **Phase E — NAND endgame:** untethered boot from the Cascadia app.
 
 ## 8. Lessons that carry forward
 

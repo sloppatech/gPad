@@ -12,7 +12,7 @@ dev-util/wayland-scanner ~arm
 =gui-terms/foot-terminfo-1.28.0 **
 =media-libs/fcft-3.3.3 **
 =dev-libs/tllist-1.1.0 **
-# the PDF viewer, until the KOReader-based reader (runs through XWayland)
+# the PDF viewer (runs through XWayland)
 app-text/mupdf ~arm
 dev-lang/mujs ~arm
 media-libs/lcms ~arm

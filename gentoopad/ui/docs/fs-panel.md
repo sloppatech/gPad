@@ -44,7 +44,7 @@ touch-sized, colour only for state, nothing that is not needed.
 ## Opening files
 A small table, `/etc/gentoopad/open.conf` (user override in
 `~/.config/gentoopad/open.conf`), by extension, then MIME via `file -b`:
-- pdf → mupdf (later the KOReader-based reader)
+- pdf → mupdf
 - text, conf, source → `foot -e ${EDITOR:-nano}`
 - images → an image viewer (to choose; needs a Wayland one: imv)
 - executables and the rest → `foot -e less`, never run them on a tap

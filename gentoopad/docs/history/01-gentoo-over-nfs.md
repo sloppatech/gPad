@@ -194,16 +194,10 @@ intact staging tree. **The same unanchored patterns exist in
 1. **Phase D — real Gentoo:** finish fastfetch; OpenRC runlevels (sshd, udev,
    network) so services survive without stage 2 babysitting everything; Wi-Fi
    join; binpkg cache (`FEATURES=buildpkg`) so rebuilds after re-seeds are free
-2. **The e-reader — "Scroll":** KOReader on the framebuffer (pure Lua + crengine,
-   fits 512 MB comfortably), then Scroll as a KOReader plugin: the pdf→epub
-   pipeline gives every figure/table a canonical ID and a JSON manifest;
-   KOReader's `readerlink` intercepts in-text references and opens the figure
-   in a floating, resizable widget instead of navigating away. The panel is
-   IPS, not e-ink — widget redraws are clean.
-3. **Phase D stretch — GPU:** Mesa SGX543 cross-built against glibc
+2. **Phase D stretch — GPU:** Mesa SGX543 cross-built against glibc
    (Cascadia's driver exists but its prebuilt is musl-linked), then labwc
    + waybar + wvkbd; Phosh/LXQt only if memory numbers allow
-4. **Phase E — NAND:** downgrade to iOS 8.4.1 (wipes the device), then the
+3. **Phase E — NAND:** downgrade to iOS 8.4.1 (wipes the device), then the
    Gentoo root onto Cascadia's Linux volume beside iOS — untethered, with the
    Cascadia app booting it from the home screen. Keep the NFS root as rescue.
 
