@@ -1,10 +1,10 @@
 #!/bin/sh
-# Keep the Wi-Fi link alive: some access points (here an OpenWrt one) drop
-# idle clients, so ping the gateway every 20 s; only when that fails, bring
-# the link back with wifi up.  GW: the gateway (default: the default route's).
+# Keep the Wi-Fi link alive: the OpenWrt AP kicks idle clients, so ping the
+# gateway every 20 s; only when that fails, bring the link back with wifi up.
+# GW: your network's gateway (192.0.2.1 is a placeholder).
+GW=${GW:-192.0.2.1}
 while :; do
-    GW=${GW:-$(ip route show default dev wlan0 2>/dev/null | awk '{ print $3; exit }')}
-    if [ -n "$GW" ] && ! ping -c1 -W3 -I wlan0 "$GW" >/dev/null 2>&1; then
+    if ! ping -c1 -W3 -I wlan0 "$GW" >/dev/null 2>&1; then
         wifi up >>/var/log/wifi-keepalive.log 2>&1
         echo "$(date) wifi up after missed ping" >>/var/log/wifi-keepalive.log
     fi

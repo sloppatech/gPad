@@ -15,7 +15,7 @@
 #
 set -eu
 D="$(cd "$(dirname "$0")" && pwd)"
-DEVICE="${DEVICE:-root@192.0.2.104}"
+DEVICE="${DEVICE:-root@10.55.0.2}"
 SSH="ssh -i ${KEY:-$HOME/.ssh/cascadia} -o ConnectTimeout=10 -o ServerAliveInterval=5 $DEVICE"
 put() {  # FILE DEST [MODE]
     $SSH "cat > '$2' && chmod ${3:-644} '$2'" < "$1"

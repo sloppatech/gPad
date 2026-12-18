@@ -1,0 +1,5 @@
+# build output and inputs that never go in git
+cross/
+gentoo/root/
+gentoo/dl/
+gentoo/alpine-stage/

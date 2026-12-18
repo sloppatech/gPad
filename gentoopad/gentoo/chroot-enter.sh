@@ -5,7 +5,7 @@
 # binfmt F flag registered (Fedora's qemu-user-static does this).
 #
 #   sudo bash chroot-enter.sh                  # the live root the iPad boots
-#   sudo bash chroot-enter.sh ~/Projects/GENTOOPAD/gentoo/root   # staging copy
+#   sudo bash chroot-enter.sh gentoopad/gentoo/root   # staging copy
 #
 # The default target is the live NFS root: the device reads it live, so any
 # emerge lands on the iPad at once.  The bind mounts are taken down on exit.

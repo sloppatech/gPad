@@ -2,8 +2,10 @@
 
 This is the path the working pad was built along, in order. Two steps were
 done by hand and have no script yet: putting the root on the NAND and
-creating the build image. They are marked **manual**. Every command assumes
-you are in this repository's top directory unless it says otherwise.
+creating the build image. They are marked **manual**. Commands run from the
+repository's top directory unless they `cd` first. File names in the text
+are relative to `gentoopad/`, except those under `devices/a5/` (Cascadia's
+tree).
 
 ## 0. What you need
 
@@ -39,13 +41,19 @@ GentooPad session at boot.
 ```
 cd devices/a5
 ./cascadia a5 build                       # kernel, initramfs, staging bundle
-python3 scripts/make-pcless.py --ipsw /path/to/iPad2,5_8.4.1_12H321_Restore.ipsw \
+cp -a build/pcless/out build/pcless/out.old            # keep the last set
+python3 scripts/make-pcless.py --board p105 \
+    --ipsw /path/to/iPad2,5_8.4.1_12H321_Restore.ipsw \
     --bundle output/staging-bundle.bin \
-    --devicetree build/firmware/DeviceTree.dec --out build/pcless/out
+    --devicetree build/pcless/out/devicetree --out build/pcless/new
 python3 tests/test-pcless.py              # optional check
+rm -rf build/pcless/out && mv build/pcless/new build/pcless/out
 ```
 
-Keep a copy of any earlier `build/pcless/out` before overwriting it.
+This is the command that built the image on the working pad. It reuses
+the device tree from an earlier `build/pcless/out`, the one Cascadia's NAND
+install made. Without one, use `--devicetree build/firmware/DeviceTree.dec`,
+the form `tools/nand-volume/install-steps.sh` uses.
 
 Install the boot files: boot the iPad into iOS, unlock it, and plug it in.
 
@@ -61,14 +69,18 @@ installs. To go back:
 ## 2. The Gentoo root
 
 Download the stage3 `stage3-armv7a_hardfp-openrc-*.tar.xz` from Gentoo and
-verify it. Then `gentoo/assemble-root.sh` builds the root. It takes:
+verify it. Unpack Cascadia's prebuilt `desktop-root.tar.xz` into
+`gentoo/alpine-stage`. Then `gentoo/assemble-root.sh` builds the root in
+`gentoo/root`. Read its header for exactly where it expects the stage3;
+the stage3 and both root directories are git-ignored. It takes:
 
 - the stage3;
 - Cascadia's glue, from the prebuilt Alpine `desktop-root.tar.xz`
   (`p105-stage2`, `z2-boot`, `p105-keys`, the `wifi` helper, busybox.static,
   dropbear, fbkeyboard);
 - the firmware derived from your IPSW (Cascadia's `build/firmware`);
-- the Portage settings in `pad/etc/portage/make.conf`.
+- Portage settings, which it writes itself. `pad/etc/portage/` is what the
+  pad runs now.
 
 Read the script's header for the paths it expects. Its main trick is
 **musl beside glibc**. Cascadia's glue binaries are musl-linked, so their
@@ -77,7 +89,7 @@ names only that directory. Without this, musl's loader binds glibc's
 same-named libraries and fails.
 
 For a first boot over the cable, Cascadia's NFS root works:
-`SRC=<root> DESKTOP=0 bash devices/a5/tools/linux-nfs-export.sh on`.
+`SRC=gentoopad/gentoo/root DESKTOP=0 bash devices/a5/tools/linux-nfs-export.sh on`.
 Set `DESKTOP=0`, or the tool seeds its Alpine root instead. On sustained
 NFS traffic the cable link can wedge, so shape it on the host (about
 12 Mbit/s with `tc tbf`); see `docs/research/p105-dwc2-stall.md`.
@@ -97,12 +109,15 @@ binary packages.
 the assembled root) and import it:
 
 ```
-TARBALL=/path/to/gentoo-root.tar gentoo/podman-build.sh --import
-gentoo/podman-build.sh <atom>...          # e.g. net-wireless/wpa_supplicant
+TARBALL=/path/to/gentoo-root.tar gentoopad/gentoo/podman-build.sh --import
+gentoopad/gentoo/podman-build.sh <atom>...          # e.g. net-wireless/wpa_supplicant
 ```
 
 Binary packages land in `cross/pkgs/` and distfiles in `cross/distfiles/`.
-The patches in `gentoo/patches/` are mounted as `/etc/portage/patches`.
+Both are git-ignored, and `CROSS=` moves them. The patches in
+`gentoo/patches/` are mounted as `/etc/portage/patches`.
+`podman-build.sh` runs a throwaway container that only does `emerge`
+against `::gentoo`. That is enough for wpa_supplicant.
 
 Make sure the image's `/etc/portage/make.conf` is `pad/etc/portage/make.conf`
 (plain native flags). An image made from a cross-built root may carry
@@ -110,13 +125,39 @@ Make sure the image's `/etc/portage/make.conf` is `pad/etc/portage/make.conf`
 that way have `/target` baked in, and only run on the pad with a
 `/target -> /` symlink there.
 
+**What built the Wayland stack and the shell:** a long-lived container
+from the same image. Everything in §4 and §7 was built there. Give the
+`-v` paths as absolute paths:
+
+```
+podman run -d --name gentoopad-build --arch arm --network host \
+    --security-opt label=disable \
+    -v $PWD/gentoopad/cross/pkgs:/var/cache/binpkgs \
+    -v $PWD/gentoopad/cross/distfiles:/var/cache/distfiles \
+    -v $PWD/devices/a5:/cascadia \
+    localhost/gentoopad-build sleep infinity
+podman exec -it gentoopad-build bash
+```
+
+- The container also had a Gentoo repository mounted at
+  `/var/db/repos/gentoo`; `emerge --sync` inside it works as well.
+- Inside it, `/etc/portage/make.conf` was replaced by
+  `pad/etc/portage/make.conf`, and the overlay was copied in and set up as
+  in §4.
+- emerge ran with `FEATURES="buildpkg -sandbox -usersandbox -ipc-sandbox
+  -network-sandbox -pid-sandbox -mount-sandbox"`. A rootless container
+  lacks the namespaces Portage's sandboxes need.
+- `label=disable` was needed on Fedora, where SELinux blocked the mounted
+  repository.
+
 The older route, a sudo qemu chroot (`gentoo/chroot-enter.sh`,
 `gentoo/build-*.sh`), works too. Those scripts use Cascadia's
 `/srv/cascadia-root`.
 
 ## 4. Portage settings, the overlay, the packages
 
-1. Install the overlay and its settings in the build image and on the pad:
+1. Install the overlay and its settings in the build container (§3) and on
+   the pad:
 
    ```
    cp -r gentoopad/overlay <root>/var/db/repos/gentoopad
@@ -132,11 +173,14 @@ The older route, a sudo qemu chroot (`gentoo/chroot-enter.sh`,
      rhash under qemu.
 2. Build the world set (`pad/var/lib/portage/world`) as binary packages:
 
+   Run this inside the build container (§3):
+
    ```
-   gentoo/podman-build.sh $(cat gentoopad/pad/var/lib/portage/world)
+   emerge --buildpkg --noreplace $(cat world)
    ```
 
-   Then copy `cross/pkgs` to the pad and run `emerge --usepkgonly` there.
+   Then copy the binary packages to the pad and run `emerge --usepkgonly`
+   there.
    Compiling on the pad itself runs out of memory: 512 MB is not enough for
    C++.
 3. Gentoo also publishes official armv7a_hf binary packages
@@ -192,8 +236,8 @@ cd gentoopad/ui && make            # preview, gentoopad-ui, gentoopad-files, gen
 dev/nested                         # the whole session in a window (labwc nested)
 ```
 
-For the pad, build inside the arm build image (it has the libraries), then
-copy the result over:
+For the pad, build inside the arm build container (§3), which has the
+libraries, then copy the result over:
 
 ```
 make gentoopad-ui gentoopad-files gentoopad-panel
@@ -204,15 +248,22 @@ ssh root@10.55.0.2 'tar -xzf - -C / --no-same-owner; desktop-wayland restart' < 
 
 The pad has no sftp: dropbear only. Pipe files through `ssh 'cat > file'`.
 
-The session script is `/usr/sbin/desktop-wayland`
-(`on|off|restart|console-on`). With this fork's stage 2 it starts at boot;
+`make install` puts:
+- the programs and `desktop-wayland` in `/usr/bin`;
+- labwc's config in `/etc/xdg/gentoopad-labwc/`;
+- foot's in `/etc/xdg/foot/foot.ini`;
+- the font, the emblem and `zshrc` in `/usr/share/gentoopad-ui/`.
+
+Gentoo's merged-usr layout makes `/usr/sbin` the same directory as
+`/usr/bin`, which is where stage 2 looks for the session script.
+
+The session script is `desktop-wayland` (`on|off|restart|console-on`). With this fork's stage 2 it starts at boot;
 create `/etc/gentoopad/desktop-boot-off` to stop that. While the session
 runs, the kernel's text console is unbound from the framebuffer, and it is
 bound again when the session ends.
 
-On the pad, labwc's config goes in `/etc/xdg/gentoopad-labwc/`
-(`ui/session/labwc`) and foot's in `ui/session/foot/foot.ini`. Root's
-shell is zsh (`ui/session/zsh/zshrc`). `rotate`, `rotation-lock` and
+Root's shell is zsh: copy `/usr/share/gentoopad-ui/zshrc` to
+`/root/.zshrc` by hand. `rotate`, `rotation-lock` and
 `autorotate` are Cascadia's (`devices/a5/tools/desktop/*.sh`), installed
 as `/usr/local/bin/<name>`.
 

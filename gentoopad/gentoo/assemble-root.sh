@@ -12,7 +12,7 @@
 # the getty/login applets, the shell, and the firmware stage 1 does not
 # refresh.
 #
-#   ./assemble-root.sh            # (re)build ~/Projects/GENTOOPAD/gentoo/root
+#   ./assemble-root.sh            # (re)build gentoopad/gentoo/root
 #
 # Everything is copied from trees already on disk:
 #   - stage3 (Gentoo):    gentoo/root, unpacked from gentoo/dl/stage3-*.tar.xz
@@ -28,7 +28,8 @@ set -euo pipefail
 GENTOOPAD="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ROOT="$GENTOOPAD/gentoo/root"
 ALPINE="$GENTOOPAD/gentoo/alpine-stage"
-FW="$GENTOOPAD/cascadia/devices/a5/build/firmware"
+CASCADIA="${CASCADIA:-$(dirname "$GENTOOPAD")}"	# the fork's top: devices/a5 is Cascadia's tree
+FW="$CASCADIA/devices/a5/build/firmware"
 PUBKEY="$HOME/.ssh/cascadia.pub"
 
 fail() { echo "error: $*" >&2; exit 1; }
@@ -150,4 +151,4 @@ if [ -f "$PUBKEY" ]; then cp -f "$PUBKEY" "$ROOT/root/.ssh/authorized_keys"; chm
 # Root's password stays locked.
 
 echo "==> root: $(du -sh "$ROOT" | cut -f1)  (glue + stage3, glibc/OpenRC)"
-echo "    next: SRC=$ROOT bash $GENTOOPAD/cascadia/devices/a5/tools/linux-nfs-export.sh on"
+echo "    next: SRC=$ROOT bash $CASCADIA/devices/a5/tools/linux-nfs-export.sh on"

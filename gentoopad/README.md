@@ -68,15 +68,19 @@ networks and battery values.)
 - Touch and the keyboard work.
 - WPA2 Wi-Fi works (needs the fixes in UPSTREAM.md).
 - So does the USB cable link.
-- Rotating and auto-rotating, tabs, and the file panel all work.
+- Rotating and auto-rotating work.
+- Tab scrolling works.
+- The file panel works.
 - The screen no longer shows the console's login prompt after waking.
 
+**Tested headless only, not yet on the device:**
+- Moving tabs (hold, then drag) and the counters on the strip's ends.
+- SCREEN OFF in PWR, which now uses the backlight (`bl_power`) instead of
+  DPMS.
+
 **Known issues:**
-- A wrong Wi-Fi password is still not reported properly on the device. The
-  panel's handling works against the test stand-in, but not yet against the
-  real helper.
-- SCREEN OFF in PWR now uses the backlight instead of DPMS. That change is
-  not yet confirmed on the device.
+- Joining with a wrong Wi-Fi password is still not reported properly on
+  the device. The cause has not been investigated yet.
 - The file panel has no copy, move, rename or trash yet.
 
 See [BUILD.md](BUILD.md) to build it, and [UPSTREAM.md](UPSTREAM.md) for
