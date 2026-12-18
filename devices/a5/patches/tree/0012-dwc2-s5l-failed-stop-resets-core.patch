@@ -1,0 +1,205 @@
+dwc2: a failed endpoint stop resets the core, instead of wedging the gadget.
+
+Under a host->device burst (NFS over the ECM gadget) and on link changes,
+dwc2_hsotg_ep_stop_xfr() timed out -- "timeout GINTSTS.GOUTNAKEFF", then
+"timeout DOEPCTL.EPDisable" -- and carried on: EPDIS on a core that was not
+in global OUT NAK, then CGOUTNAK.  That leaves the endpoint half-disabled.
+Its transfers never complete again, and a USB reset only re-inits lightly
+(core_init_disconnected(.., true)), which runs the same failing stop on the
+same endpoint instead of resetting the core: the host re-enumerated every
+2.5 s forever (P105 dmesg 2026-12-17, 94719 s).  A replug healed it only
+because VBUS-back already takes dwc2_s5l_new_session(), a full core reset;
+the userspace dwc2-watchdog's unbind and bind did the same.
+
+The waits are in microseconds: 100 us is less than the core needs to
+drain its OUT token queue (up to 8 transactions) under load.  Synopsys's own
+driver (dwc_otg 3.00a, dwc_otg_cil.c dwc_otg_ep_deactivate()) polls these
+bits with no limit at all.  On Apple's S5L:
+
+* the waits are 1 ms;
+* a timeout that happens anyway is remembered (s5l_stop_failed), and the
+  next USB reset takes the full session restart, a core reset, as a reset
+  out of L0 already does;
+* if the host is still connected a second later -- no reset coming, its
+  transfers NAKed for good -- the driver restarts the session itself: the
+  in-kernel version of the watchdog.  The host sees a disconnect and a
+  connect, and enumerates again on a clean core.
+--- a/drivers/usb/dwc2/core.h
++++ b/drivers/usb/dwc2/core.h
+@@ -1217,6 +1217,13 @@
+ 	unsigned int enabled:1;
+ 	unsigned int connected:1;
+ 	unsigned int remote_wakeup_allowed:1;
++#ifdef CONFIG_ARCH_APPLE_S5L
++	/* Cascadia: an endpoint stop timed out since the last core init, so
++	 * an endpoint may be left half-disabled; only a core reset clears
++	 * that (gadget.c, dwc2_s5l_stop_failed()). */
++	bool s5l_stop_failed;
++	struct delayed_work s5l_heal_work;
++#endif
+ 	struct dwc2_hsotg_ep *eps_in[MAX_EPS_CHANNELS];
+ 	struct dwc2_hsotg_ep *eps_out[MAX_EPS_CHANNELS];
+ #endif /* CONFIG_USB_DWC2_PERIPHERAL || CONFIG_USB_DWC2_DUAL_ROLE */
+--- a/drivers/usb/dwc2/gadget.c
++++ b/drivers/usb/dwc2/gadget.c
+@@ -3737,6 +3737,8 @@
+ 	dwc2_hsotg_disconnect(hsotg);
+ 	hsotg->op_state = OTG_STATE_B_PERIPHERAL;
+ 	dwc2_hsotg_core_init_disconnected(hsotg, false);
++	/* the core is reset: no endpoint is half-disabled any more */
++	hsotg->s5l_stop_failed = false;
+ 	if (hsotg->enabled) {
+ 		dwc2_enable_acg(hsotg);
+ 		dwc2_hsotg_core_connect(hsotg);
+@@ -3812,8 +3814,11 @@
+ 		 * host sees a disconnect and a connect and enumerates again --
+ 		 * with the core in L0 this time.  The rest of this pass belongs
+ 		 * to the core as it was before the reinit; drop it. */
+-		if (hsotg->lx_state != DWC2_L0) {
+-			dev_info(hsotg->dev, "USB reset out of L0: the session request was missed\n");
++		if (hsotg->lx_state != DWC2_L0 || hsotg->s5l_stop_failed) {
++			if (hsotg->lx_state != DWC2_L0)
++				dev_info(hsotg->dev, "USB reset out of L0: the session request was missed\n");
++			else
++				dev_info(hsotg->dev, "USB reset after an endpoint stop timed out: resetting the core\n");
+ 			dwc2_writel(hsotg, GINTSTS_USBRST | GINTSTS_RESETDET |
+ 				    GINTSTS_ENUMDONE, GINTSTS);
+ 			dwc2_s5l_new_session(hsotg);
+@@ -3989,6 +3994,57 @@
+ 	return IRQ_HANDLED;
+ }
+ 
++#ifdef CONFIG_ARCH_APPLE_S5L
++/*
++ * Cascadia: the waits in dwc2_hsotg_ep_stop_xfr() are in microseconds, and
++ * 100 us is less than the core needs to drain its OUT token queue (up to 8
++ * transactions) under a host->device burst.  Synopsys's own driver
++ * (dwc_otg 3.00a, dwc_otg_cil.c, dwc_otg_ep_deactivate) polls these bits
++ * with no limit at all.  1 ms: still nothing for a path that runs once per
++ * link change, with the lock held.
++ */
++#define DWC2_STOP_WAIT_US	1000
++
++/*
++ * Cascadia: when a stop times out anyway, the sequence goes on (EPDIS on a
++ * core not in global OUT NAK, then CGOUTNAK) and the endpoint is left
++ * half-disabled: from then on its transfers never complete, and the light
++ * re-init of a USB reset (core_init_disconnected(.., true)) runs the same
++ * failing stop again instead of resetting the core -- the host re-enumerates
++ * forever (P105, 2026-12-17: "timeout GINTSTS.GOUTNAKEFF", "timeout
++ * DOEPCTL.EPDisable", then "new device is high-speed" every 2.5 s).  Only a
++ * core reset clears it, which was the userspace dwc2-watchdog's unbind and
++ * bind.  So: remember it, take the full session restart at the next USB
++ * reset, and if the host is still connected a second from now (no reset
++ * coming, its transfers NAKed for good), restart the session ourselves.
++ */
++static void dwc2_s5l_stop_failed(struct dwc2_hsotg *hsotg)
++{
++	hsotg->s5l_stop_failed = true;
++	schedule_delayed_work(&hsotg->s5l_heal_work, HZ);
++}
++
++static void dwc2_s5l_heal(struct work_struct *work)
++{
++	struct dwc2_hsotg *hsotg = container_of(to_delayed_work(work),
++						struct dwc2_hsotg,
++						s5l_heal_work);
++	unsigned long flags;
++
++	spin_lock_irqsave(&hsotg->lock, flags);
++	if (hsotg->s5l_stop_failed && hsotg->connected && hsotg->enabled &&
++	    dwc2_is_device_mode(hsotg)) {
++		dev_warn(hsotg->dev,
++			 "an endpoint stop timed out: resetting the core\n");
++		dwc2_s5l_new_session(hsotg);
++	}
++	spin_unlock_irqrestore(&hsotg->lock, flags);
++}
++#else
++#define DWC2_STOP_WAIT_US	100
++static inline void dwc2_s5l_stop_failed(struct dwc2_hsotg *hsotg) { }
++#endif
++
+ static void dwc2_hsotg_ep_stop_xfr(struct dwc2_hsotg *hsotg,
+ 				   struct dwc2_hsotg_ep *hs_ep)
+ {
+@@ -4008,18 +4064,22 @@
+ 			dwc2_set_bit(hsotg, epctrl_reg, DXEPCTL_SNAK);
+ 			/* Wait for Nak effect */
+ 			if (dwc2_hsotg_wait_bit_set(hsotg, epint_reg,
+-						    DXEPINT_INEPNAKEFF, 100))
++						    DXEPINT_INEPNAKEFF, DWC2_STOP_WAIT_US)) {
+ 				dev_warn(hsotg->dev,
+ 					 "%s: timeout DIEPINT.NAKEFF\n",
+ 					 __func__);
++				dwc2_s5l_stop_failed(hsotg);
++			}
+ 		} else {
+ 			dwc2_set_bit(hsotg, DCTL, DCTL_SGNPINNAK);
+ 			/* Wait for Nak effect */
+ 			if (dwc2_hsotg_wait_bit_set(hsotg, GINTSTS,
+-						    GINTSTS_GINNAKEFF, 100))
++						    GINTSTS_GINNAKEFF, DWC2_STOP_WAIT_US)) {
+ 				dev_warn(hsotg->dev,
+ 					 "%s: timeout GINTSTS.GINNAKEFF\n",
+ 					 __func__);
++				dwc2_s5l_stop_failed(hsotg);
++			}
+ 		}
+ 	} else {
+ 		/* Mask GINTSTS_GOUTNAKEFF interrupt */
+@@ -4031,7 +4091,7 @@
+ 		if (!using_dma(hsotg)) {
+ 			/* Wait for GINTSTS_RXFLVL interrupt */
+ 			if (dwc2_hsotg_wait_bit_set(hsotg, GINTSTS,
+-						    GINTSTS_RXFLVL, 100)) {
++						    GINTSTS_RXFLVL, DWC2_STOP_WAIT_US)) {
+ 				dev_warn(hsotg->dev, "%s: timeout GINTSTS.RXFLVL\n",
+ 					 __func__);
+ 			} else {
+@@ -4045,18 +4105,22 @@
+ 
+ 		/* Wait for global nak to take effect */
+ 		if (dwc2_hsotg_wait_bit_set(hsotg, GINTSTS,
+-					    GINTSTS_GOUTNAKEFF, 100))
++					    GINTSTS_GOUTNAKEFF, DWC2_STOP_WAIT_US)) {
+ 			dev_warn(hsotg->dev, "%s: timeout GINTSTS.GOUTNAKEFF\n",
+ 				 __func__);
++			dwc2_s5l_stop_failed(hsotg);
++		}
+ 	}
+ 
+ 	/* Disable ep */
+ 	dwc2_set_bit(hsotg, epctrl_reg, DXEPCTL_EPDIS | DXEPCTL_SNAK);
+ 
+ 	/* Wait for ep to be disabled */
+-	if (dwc2_hsotg_wait_bit_set(hsotg, epint_reg, DXEPINT_EPDISBLD, 100))
++	if (dwc2_hsotg_wait_bit_set(hsotg, epint_reg, DXEPINT_EPDISBLD, DWC2_STOP_WAIT_US)) {
+ 		dev_warn(hsotg->dev,
+ 			 "%s: timeout DOEPCTL.EPDisable\n", __func__);
++		dwc2_s5l_stop_failed(hsotg);
++	}
+ 
+ 	/* Clear EPDISBLD interrupt */
+ 	dwc2_set_bit(hsotg, epint_reg, DXEPINT_EPDISBLD);
+@@ -5056,6 +5120,10 @@
+ 	int epnum;
+ 	int ret;
+ 
++#ifdef CONFIG_ARCH_APPLE_S5L
++	INIT_DELAYED_WORK(&hsotg->s5l_heal_work, dwc2_s5l_heal);
++#endif
++
+ 	/* Dump fifo information */
+ 	dev_dbg(dev, "NonPeriodic TXFIFO size: %d\n",
+ 		hsotg->params.g_np_tx_fifo_size);
+@@ -5158,6 +5226,9 @@
+  */
+ int dwc2_hsotg_remove(struct dwc2_hsotg *hsotg)
+ {
++#ifdef CONFIG_ARCH_APPLE_S5L
++	cancel_delayed_work_sync(&hsotg->s5l_heal_work);
++#endif
+ 	usb_del_gadget_udc(&hsotg->gadget);
+ 	dwc2_hsotg_ep_free_request(&hsotg->eps_out[0]->ep, hsotg->ctrl_req);
+ 

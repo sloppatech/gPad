@@ -113,6 +113,27 @@ ACM_ON=1
 p105_acm_console_wanted || ACM_ON=0
 acm_off_msg() {
     msg "P105: ACM console off on this $ROOTTYPE root (p105.acm_console=on, or /etc/cascadia/acm-console, turns it on)"
+    acm_drain
+}
+# With the console off, ttyGS0 is still held open, and what comes in thrown
+# away.  Unread, the first byte a computer sends to its ttyACM -- ModemManager
+# probes every new one with "AT" -- stays at the head of dwc2's receive FIFO,
+# which all OUT endpoints share: the network's packets queue behind it for
+# good, the cable link is dead from the boot on, and stopping an endpoint
+# times out (GOUTNAKEFF cannot take effect behind it).  That was "the USB link
+# is dead on the ext4 root" (2026-12-18).  Raw and no echo: nothing goes back
+# to the computer, and nothing is run.  Reopened after every enumeration,
+# which hangs the tty up.
+acm_drain() {
+    (
+        while :; do
+            if [ -e /dev/ttyGS0 ]; then
+                sh -c 'exec </dev/ttyGS0; stty raw -echo 2>/dev/null; exec cat >/dev/null' 2>/dev/null
+            fi
+            sleep 1
+        done
+    ) </dev/null >/dev/null 2>&1 &
+    msg "P105: ttyGS0 drained (no console on it)"
 }
 RESCUE=/run/rescue
 if [ -x /bin/busybox.static ] && mkdir -p "$RESCUE" \
