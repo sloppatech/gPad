@@ -25,6 +25,7 @@ and with the correct compile flags the software can be optimized. QEMU/KVM/cross
 Also: for the meme!
 
 Cascadia Discord: ![Discord](https://img.shields.io/discord/1564063823336579072?logo=discord)
+
 GentooPad Discord: None, will never have one.
 
 ## License
